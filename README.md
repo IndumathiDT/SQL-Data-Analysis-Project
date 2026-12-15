@@ -1,6 +1,6 @@
 # Amazon Sales Data Analysis using SQL
 
-An end-to-end SQL project that cleans and analyses 1,465 Amazon India product listings. It covers pricing, discounts, ratings and customer reviews, using MySQL, CTEs and window functions.
+An end-to-end SQL project that cleans and analyses 1,465 rows of Amazon India product data (1,351 unique products). It covers pricing, discounts, ratings and customer reviews, using MySQL, CTEs and window functions.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ Use SQL to answer practical e-commerce questions:
 
 - **Source:** [Amazon Sales Dataset on Kaggle](https://www.kaggle.com/datasets/karkavelrajaj/amazon-sales-dataset) (data scraped from Amazon India)
 - **File:** `data/amazon.csv`
-- **Size:** 1,465 rows and 16 columns
+- **Size:** 1,465 rows and 16 columns (1,351 unique `product_id` values; a product repeats once per reviewer)
 - **Currency:** Indian rupees (₹)
 
 | Column                                        | Description                        |
@@ -76,8 +76,10 @@ SQL-Data-Analysis-Amazon/
    ```sql
    SELECT COUNT(*) FROM amazon_sales.amazon_data;  -- expected: 1465
    ```
-4. Run `sql/02_clean_data.sql`.
+4. Run `sql/02_clean_data.sql` **once**. It is not re-runnable, because `ADD COLUMN main_category` fails if the column already exists. To start over, drop the table and repeat steps 2 and 3.
 5. Run `sql/03_basic_queries.sql` and `sql/04_advanced_queries.sql`.
+
+> The `LIKE` queries rely on MySQL's default case-insensitive collation (so `'%cable%'` also matches `Cable`). The row counts below assume that default.
 
 ## Data Cleaning
 
@@ -112,13 +114,13 @@ The raw CSV stores every value as text, so `02_clean_data.sql` prepares it for a
 
 ### Advanced queries (`04_advanced_queries.sql`)
 
-1. **Top 5 most discounted products in each main category.** Uses a CTE and `RANK() OVER (PARTITION BY ... ORDER BY ...)`.
-2. **Share of highly rated products (rating of 4.5 or above) per main category.** Uses `CASE WHEN`, aggregation and `GROUP BY`.
-3. **Each product's share of its category's total listed price.** Uses a CTE and a `JOIN` back to the base table.
+1. **Top 5 most discounted products in each main category.** Uses CTEs, one row per unique product, and `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY discount DESC, product_id)`, so ties cannot return more than 5 rows. Returns 27 rows (5 each for the four large categories, fewer for the small ones).
+2. **Share of highly rated products (rating of 4.5 or above) per main category.** Uses `CASE WHEN`, aggregation and `GROUP BY` (row level, as in the Key Findings tables).
+3. **Each product's share of its category's total listed price.** Uses CTEs (one row per unique product, then category totals) and a `JOIN`; returns 1,351 rows.
 
 ## Key Findings
 
-Average discount and rating by main category (the three largest categories hold 1,427 of the 1,465 listings):
+Average discount and rating by main category (row level; the three largest categories hold 1,427 of the 1,465 rows). Category names are shown with spaces for readability; in the data they appear as `Computers&Accessories`, `Home&Kitchen` and `OfficeProducts`.
 
 | Main category           | Products | Avg discount | Avg rating |
 | ----------------------- | -------- | ------------ | ---------- |
@@ -138,17 +140,18 @@ Share of products rated 4.5 or higher:
 
 - Computers & Accessories has the deepest average discount among the three large categories (54.0%), while Home & Kitchen has the lightest (40.1%).
 - Highly rated products (4.5 or above) are rare in every large category. Electronics has the smallest share, at 4.56%.
-- Prices in the dataset range from ₹39 to ₹77,990.
-- Six categories have only 1 or 2 products each (38 listings in total). Their averages are not meaningful, so they are left out of the tables above.
+- Discounted prices range from ₹39 to ₹77,990; actual (original) prices go up to ₹139,900.
+- Five other categories have only 1 or 2 products each (7 rows in total: Musical Instruments 2, Home Improvement 2, Toys & Games 1, Car & Motorbike 1, Health & Personal Care 1). Their averages are not meaningful, so they are left out of the tables above.
 
 ## Data Notes and Limitations
 
-- **Duplicate products:** 92 `product_id` values appear more than once (206 rows), because there are only 1,351 unique IDs across 1,465 rows. This slightly inflates counts and totals. The queries do not remove duplicates.
+- **Duplicate products:** 92 `product_id` values appear more than once (206 rows), because the same product is listed once per reviewer: 1,351 unique IDs across 1,465 rows. Advanced queries 1 and 3 collapse the data to one row per product (a few IDs have slightly different prices across rows, so `MAX()` picks one). The basic queries, advanced query 2 and the Key Findings tables are row level and still include the duplicates.
 - **Missing values:** 1 product has no rating and 2 have no rating count. These are stored as `NULL`.
 - **No sales volume:** the dataset has no quantity sold, so "sales" cannot be measured directly. Advanced query 3 measures each product's share of the category's total _listed price_, not revenue.
 - **Ratings are averages:** each product has a single average rating, not individual star ratings per review. Query 2 therefore uses a threshold of 4.5 and above as "highly rated".
-- **Keyword matching:** the review queries use simple `LIKE` keyword matching. This is a rough guide to sentiment, not a real sentiment analysis.
+- **Keyword matching:** the review queries use simple `LIKE` keyword matching (for example, `'%poor%'` also matches "poorly"), and each `review_content` cell holds several reviews joined together. This is a rough guide to sentiment, not a real sentiment analysis.
 - **Snapshot data:** the data is a one-time scrape, so prices and ratings are not current.
+- **Dataset license:** check the license on the Kaggle page before redistributing `amazon.csv`; if unsure, link to Kaggle instead of including the file.
 
 ## SQL Skills Demonstrated
 
@@ -157,7 +160,7 @@ Share of products rated 4.5 or higher:
 - Data type conversion and `NULL` handling
 - Aggregation: `COUNT`, `SUM`, `AVG`, `GROUP BY`
 - Common Table Expressions (CTEs)
-- Window functions: `RANK() OVER (PARTITION BY ...)`
+- Window functions: `ROW_NUMBER() OVER (PARTITION BY ...)`
 - Conditional logic: `CASE WHEN`
 - Joins
 
